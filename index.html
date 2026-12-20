@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0716">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Arena Gecesi</title>
+<meta name="description" content="Telefondan iki kişilik oynanan 3D dövüş oyunu. Oda kur, kodu arkadaşına gönder, kapışın.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- yazı tipleri sayfanın çizilmesini bekletmesin (yavaş/engelli bağlantıda beyaz ekran olmasın) -->
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style>html,body{margin:0;height:100%;background:#0a0716;color:#f6f3ff;font-family:system-ui,sans-serif}#loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px}#loading p{color:#b7afd6;max-width:520px}#loading small{opacity:.6;font-size:11px;word-break:break-all}</style>
+<link rel="stylesheet" href="style.css">
+<script>
+// Açılış denetimi: bir şey ters giderse beyaz/boş ekran yerine sebebi yazar
+(function () {
+  var shown = false, ua = '<br><small>' + navigator.userAgent + '</small>';
+  function show(msg) { if (shown || window.__booted) return; shown = true; var p = document.querySelector('#loading p'); if (p) { p.innerHTML = msg + ua; p.style.color = '#ffb3c7'; } }
+  window.__bootFail = show;
+  addEventListener('error', function (e) { show('Oyun başlatılamadı: ' + (e.message || 'dosya yüklenemedi') + '.<br>Telefonunun tarayıcısını güncelle ya da Chrome/Safari ile aç.'); }, true);
+  addEventListener('unhandledrejection', function (e) { show('Oyun başlatılamadı: ' + ((e.reason && e.reason.message) || e.reason) + '.'); });
+  setTimeout(function () { show('Oyun 25 saniyede açılamadı. İnternet bağlantını kontrol et; WhatsApp/Instagram içinden açtıysan linki Chrome ya da Safari\'de aç.'); }, 25000);
+  try { if (!document.createElement('canvas').getContext('webgl2')) show('Bu tarayıcı 3D grafik (WebGL 2) desteklemiyor. Tarayıcını güncelle ya da Chrome ile aç.'); } catch (e) {}
+})();
+</script>
+<!-- eski Safari/Chrome için import map desteği (yenilerde hiçbir şey yapmaz) -->
+<script async src="es-module-shims.js"></script>
+<script type="importmap">{ "imports": { "three": "./three.module.js", "three/addons/loaders/": "./", "three/addons/utils/": "./", "three/addons/environments/": "./" } }</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="loading" class="screen show"><div class="logo">ARENA<span>GECESİ</span></div><p>Yükleniyor…</p></div>
+
+<!-- Ana menü -->
+<section id="menu" class="screen">
+  <div class="logo">ARENA<span>GECESİ</span></div>
+  <p class="tag">Çatıda bir gece. İki dövüşçü. Tek kazanan.</p>
+  <div class="stack">
+    <button class="big hot" data-go="online">Arkadaşınla oyna<small>Her biri kendi telefonundan, oda koduyla</small></button>
+    <button class="big" data-go="cpu">Bilgisayara karşı<small>Kolay, normal, zor</small></button>
+    <button class="big" data-go="train">Antrenman<small>Kombolarını dene, süre yok</small></button>
+    <button class="big ghost" data-go="help">Nasıl oynanır</button>
+  </div>
+  <div class="corner">
+    <button class="icon" id="musicBtn" aria-label="Müzik">♪</button>
+    <button class="icon" id="fsBtn" aria-label="Tam ekran">⛶</button>
+  </div>
+</section>
+
+<!-- Çevrimiçi -->
+<section id="online" class="screen">
+  <button class="back" data-go="menu">‹ Geri</button>
+  <h2>Arkadaşınla oyna</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>Oda kur</h3>
+      <p>Bir kod alırsın, arkadaşına gönderirsin.</p>
+      <button class="big hot" id="hostBtn">Oda kur</button>
+      <div id="hostBox" class="hidden">
+        <div class="code" id="codeOut">····</div>
+        <div class="row">
+          <button id="shareBtn">Davet linkini paylaş</button>
+          <button id="copyBtn">Kopyala</button>
+        </div>
+        <p class="wait"><span class="dot"></span> Arkadaşın bekleniyor…</p>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Odaya katıl</h3>
+      <p>Arkadaşının verdiği 4 harfli kodu yaz.</p>
+      <input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" inputmode="text">
+      <button class="big" id="joinBtn">Katıl</button>
+    </div>
+  </div>
+  <p id="netMsg" class="msg"></p>
+</section>
+
+<!-- Zorluk -->
+<section id="cpu" class="screen">
+  <button class="back" data-go="menu">‹ Geri</button>
+  <h2>Zorluk seç</h2>
+  <div class="stack">
+    <button class="big" data-diff="kolay">Kolay<small>Isınmak için</small></button>
+    <button class="big hot" data-diff="normal">Normal<small>Blok yapar, açığını cezalandırır</small></button>
+    <button class="big" data-diff="zor">Zor<small>Hızlı tepki, alçak saldırıları okur</small></button>
+  </div>
+</section>
+
+<!-- Karakter seçimi -->
+<section id="charsel" class="screen">
+  <button class="back" id="selBack">‹ Geri</button>
+  <h2 id="selTitle">Dövüşçünü seç</h2>
+  <div class="selwrap">
+    <div id="roster" class="roster"></div>
+    <div class="info" id="charInfo"></div>
+  </div>
+  <div class="selfoot">
+    <div id="arenaPick" class="arenapick"></div>
+    <div id="oppStatus" class="opp"></div>
+    <button class="big hot" id="readyBtn">Hazır</button>
+  </div>
+</section>
+
+<!-- Yardım -->
+<section id="help" class="screen scroll">
+  <button class="back" data-go="menu">‹ Geri</button>
+  <h2>Nasıl oynanır</h2>
+  <div class="helpgrid">
+    <div class="card">
+      <h3>Hareket (sol taraf)</h3>
+      <ul>
+        <li><b>Sağ</b>: rakibe doğru yürü. İki kez dokun: atıl.</li>
+        <li><b>Sol</b>: geri çekil. İki kez: geri sıçra.</li>
+        <li><b>Yukarı, kısa dokunuş</b>: yana adım at, düz saldırılardan kaç.</li>
+        <li><b>Yukarı, basılı tut</b>: zıpla. Sağ veya sol ile birlikte ileri ya da geri zıplarsın. Zıplayınca alçak saldırıların üstünden geçersin, havada bir tuşa basınca zıplama saldırısı çıkar.</li>
+        <li><b>Aşağı</b>: eğil. Kısa dokunuş: öbür yana adım.</li>
+        <li><b>Hiçbir şeye basmamak</b> yüksek ve orta saldırıları bloklar. <b>Eğilmek</b> alçakları bloklar ve yüksekleri boşa çıkarır.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Saldırı (sağ taraf)</h3>
+      <ul>
+        <li><b>Y1 / Y2</b>: sol ve sağ yumruk. <b>T1 / T2</b>: sol ve sağ tekme.</li>
+        <li>Yönle birlikte basınca farklı hareket çıkar: ileri, geri, aşağı.</li>
+        <li><b>TUT</b>: tutuş. Bloğu kırar. Tutulunca hemen TUT'a basarsan kurtulursun.</li>
+        <li><b>ÖFKE</b>: canın azalınca açılır. Raundda bir kez, vurulsa da durmayan dev saldırı.</li>
+        <li>Saldırı yaparken vurulursan <b>KONTRA</b> yersin: daha fazla hasar.</li>
+        <li><b>Aparkat</b> (aşağı + Y2) rakibi havaya kaldırır, havadayken vurmaya devam et.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Klavye</h3>
+      <ul>
+        <li>Ok tuşları veya WASD: hareket</li>
+        <li>U, I: Y1, Y2 · J, K: T1, T2</li>
+        <li>O: tutuş · P veya Boşluk: öfke</li>
+      </ul>
+    </div>
+    <div class="card"><h3>Hareket listesi</h3><div id="moveList"></div></div>
+  </div>
+</section>
+
+<!-- Oyun içi -->
+<div id="hud" class="hidden">
+  <div class="bars">
+    <div class="side l"><div class="nm" id="n0"></div><div class="bar"><i class="trail" id="t0"></i><i class="hp" id="h0"></i></div><div class="wins" id="w0"></div><div class="rage" id="r0">ÖFKE</div></div>
+    <div class="timer" id="timer">60</div>
+    <div class="side r"><div class="nm" id="n1"></div><div class="bar"><i class="trail" id="t1"></i><i class="hp" id="h1"></i></div><div class="wins" id="w1"></div><div class="rage" id="r1">ÖFKE</div></div>
+  </div>
+  <div class="combo l" id="c0"></div>
+  <div class="combo r" id="c1"></div>
+  <div id="banner"></div>
+  <div id="pop"></div>
+  <div id="netInfo"></div>
+  <button class="icon pauseBtn" id="pauseBtn" aria-label="Duraklat">❚❚</button>
+  <div id="trainBar" class="hidden">
+    <span>Kukla:</span>
+    <button data-dummy="stand" class="on">Savunmasız</button>
+    <button data-dummy="block">Blok</button>
+    <button data-dummy="crouch">Eğilik</button>
+    <button data-dummy="cpu">Dövüş</button>
+  </div>
+</div>
+
+<div id="controls" class="hidden">
+  <div id="stickZone"><div id="stickBase"><div id="stickKnob"></div></div><span class="hint">Hareket</span></div>
+  <div id="btnZone">
+    <button class="pb lp" data-bit="LP">Y1</button>
+    <button class="pb rp" data-bit="RP">Y2</button>
+    <button class="pb lk" data-bit="LK">T1</button>
+    <button class="pb rk" data-bit="RK">T2</button>
+    <button class="pb th" data-bit="TH">TUT</button>
+    <button class="pb ra" data-bit="RA" id="rageBtn">ÖFKE</button>
+  </div>
+</div>
+
+<section id="pause" class="screen">
+  <h2>Duraklatıldı</h2>
+  <div class="stack">
+    <button class="big hot" id="resumeBtn">Devam et</button>
+    <button class="big" id="moves2Btn">Hareket listesi</button>
+    <button class="big ghost" id="quitBtn">Menüye dön</button>
+  </div>
+</section>
+
+<section id="result" class="screen">
+  <div class="winner" id="winText"></div>
+  <p id="winSub"></p>
+  <div class="stack">
+    <button class="big hot" id="againBtn">Rövanş</button>
+    <button class="big" id="charBtn">Karakter değiştir</button>
+    <button class="big ghost" id="menuBtn">Menüye dön</button>
+  </div>
+  <p id="againMsg" class="msg"></p>
+</section>
+
+<div id="rotate"><div>⟳</div><p>Telefonu yan çevir</p><small>Yatay ekranda çok daha rahat oynanır</small><button id="rotateSkip">Yine de devam</button></div>
+<div id="toast"></div>
+
+<script src="peerjs.min.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>

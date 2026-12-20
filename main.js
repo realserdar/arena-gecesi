@@ -454,7 +454,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && app
   const typing = e => e.target.closest && e.target.closest('input, textarea');
   document.addEventListener('touchend', e => {
     const now = e.timeStamp;
-    if (now - lastTouch < 400 && !typing(e)) e.preventDefault();
+    if (now - lastTouch < 400 && !typing(e) && document.body.classList.contains('fighting')) e.preventDefault();
     lastTouch = now;
   }, { passive: false });
   document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale !== undefined && e.scale !== 1)) e.preventDefault(); }, { passive: false });
@@ -465,12 +465,14 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && app
 }
 
 // ---------- başlat ----------
-await loadModels(CHAR_IDS, k => { $('loading').querySelector('p').textContent = `Dövüşçüler hazırlanıyor… %${Math.round(k * 100)}`; });
-$('musicBtn').classList.toggle('off', !isMusicOn());
-const params = new URLSearchParams(location.search);
-const room = params.get('oda');
+try {
+  await loadModels(CHAR_IDS, k => { $('loading').querySelector('p').textContent = `Dövüşçüler hazırlanıyor… %${Math.round(k * 100)}`; });
+} catch (e) { window.__report && window.__report('Model yükleme: ' + (e && e.message || e)); }
+try { $('musicBtn').classList.toggle('off', !isMusicOn()); } catch (e) { }
+let room = null;
+try { room = new URLSearchParams(location.search).get('oda'); } catch (e) { }
 if (room) { show('online'); $('codeIn').value = room.toUpperCase().slice(0, 4); $('netMsg').textContent = 'Davet koduyla geldin. Katıl\'a bas.'; }
 else show('menu');
-requestAnimationFrame(frame);
 window.__booted = true;
+requestAnimationFrame(frame);
 window.__app = app; window.__R = R; window.__in = input;

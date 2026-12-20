@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CHARS } from './data.js';
 import { buildFighter, targetPose, applyPose, newPose, PoseSpring, springParams } from './rig.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { setModelEnv } from './models.js';
+import { setModelEnv, setLowQuality } from './models.js';
 
 const THEMES = {
   gece: {
@@ -30,6 +30,7 @@ export class Renderer {
   constructor(canvas) {
     const low = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
     this.low = low;
+    setLowQuality(low);
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.r.setPixelRatio(Math.min(window.devicePixelRatio, low ? 1.5 : 2));
     this.r.shadowMap.enabled = true;

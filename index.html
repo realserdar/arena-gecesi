@@ -21,8 +21,32 @@
   var shown = false, ua = '<br><small>' + navigator.userAgent + '</small>';
   function show(msg) { if (shown || window.__booted) return; shown = true; var p = document.querySelector('#loading p'); if (p) { p.innerHTML = msg + ua; p.style.color = '#ffb3c7'; } }
   window.__bootFail = show;
-  addEventListener('error', function (e) { show('Oyun başlatılamadı: ' + (e.message || 'dosya yüklenemedi') + '.<br>Telefonunun tarayıcısını güncelle ya da Chrome/Safari ile aç.'); }, true);
-  addEventListener('unhandledrejection', function (e) { show('Oyun başlatılamadı: ' + ((e.reason && e.reason.message) || e.reason) + '.'); });
+  // açılıştan sonra da hataları ekranın altında gösterir (telefonda hata ayıklamak için)
+  var logs = [];
+  function report(msg) {
+    msg = String(msg).slice(0, 300);
+    if (logs.indexOf(msg) >= 0 || logs.length > 6) return;
+    logs.push(msg);
+    var box = document.getElementById('errlog');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'errlog';
+      box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:rgba(40,0,10,.92);color:#ffd0da;font:12px/1.4 system-ui,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid #ff2d75;max-height:40vh;overflow:auto;white-space:pre-wrap;word-break:break-word';
+      box.onclick = function () { box.remove(); logs = []; };
+      (document.body || document.documentElement).appendChild(box);
+    }
+    box.textContent = 'Hata (kapatmak için dokun):\n' + logs.join('\n') + '\n\n' + navigator.userAgent;
+  }
+  window.__report = report;
+  var ce = console.error;
+  console.error = function () { try { report(Array.prototype.slice.call(arguments).map(function (a) { return a && a.message ? a.message : String(a); }).join(' ')); } catch (e) {} return ce.apply(console, arguments); };
+  addEventListener('error', function (e) {
+    var t = e.target && e.target !== window && (e.target.src || e.target.href);
+    var msg = e.message || (t ? 'Dosya yüklenemedi: ' + t : 'bilinmeyen hata');
+    if (t && /fonts\.g/.test(t)) return; // yazı tipi yüklenemezse oyun yine çalışır
+    report(msg);
+    show('Oyun başlatılamadı: ' + msg + '.<br>Telefonunun tarayıcısını güncelle ya da Chrome/Safari ile aç.');
+  }, true);
+  addEventListener('unhandledrejection', function (e) { var m = (e.reason && e.reason.message) || e.reason; report(m); show('Oyun başlatılamadı: ' + m + '.'); });
   setTimeout(function () { show('Oyun 25 saniyede açılamadı. İnternet bağlantını kontrol et; WhatsApp/Instagram içinden açtıysan linki Chrome ya da Safari\'de aç.'); }, 25000);
   try { if (!document.createElement('canvas').getContext('webgl2')) show('Bu tarayıcı 3D grafik (WebGL 2) desteklemiyor. Tarayıcını güncelle ya da Chrome ile aç.'); } catch (e) {}
 })();

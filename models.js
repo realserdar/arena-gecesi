@@ -15,13 +15,16 @@ export async function loadModels(ids, onProgress) {
 
 export const hasModel = id => !!cache[id];
 
-let envTex = null;
+let envTex = null, lowQ = false;
 export function setModelEnv(t) { envTex = t; }
+export function setLowQuality(v) { lowQ = v; }
 
 const CLOTH = new Set(['shirt', 'pants', 'band', 'wrap', 'belt', 'stubble']);
 function makeMat(name, color, hasAO) {
   const base = { name, color, vertexColors: hasAO, envMap: envTex, envMapIntensity: .55 };
   const c = new THREE.Color(color);
+  // telefonlarda gölgelendirici (shader) yükünü azalt: fiziksel malzeme yerine standart malzeme
+  if (lowQ) return new THREE.MeshStandardMaterial({ ...base, roughness: ROUGH[name] ?? (CLOTH.has(name) ? .8 : .55), metalness: name === 'accent' ? .2 : .02 });
   if (name === 'skin' || name === 'lips') {
     // ten: yumuşak kenar ışığı (sheen) ile alt yüzey saçılmasına benzer sıcaklık
     return new THREE.MeshPhysicalMaterial({ ...base, roughness: name === 'lips' ? .38 : .52, sheen: .22, sheenRoughness: .6,

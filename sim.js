@@ -46,7 +46,7 @@ export function newMatch(c0, c1, opts = {}) {
 
 export function clone(S) {
   const ev = S.ev; S.ev = [];
-  const c = structuredClone(S);
+  const c = typeof structuredClone === 'function' ? structuredClone(S) : JSON.parse(JSON.stringify(S));
   S.ev = ev;
   return c;
 }

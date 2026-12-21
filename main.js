@@ -14,6 +14,7 @@ const ARENA_NAMES = { gece: 'Gece Çatısı', gunbatimi: 'Gün Batımı' };
 
 const R = new Renderer($('gl'));
 const input = new Input($('controls'));
+document.body.classList.toggle('desk', !touch); // bilgisayar: joystick yerine yön tuşları ve klavye harfleri
 const net = new Net();
 
 const app = {
@@ -31,7 +32,7 @@ function show(id) {
 function toast(t, ms = 2200) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), ms); }
 function inFight(on) {
   $('hud').classList.toggle('hidden', !on);
-  $('controls').classList.toggle('hidden', !on || !touch);
+  $('controls').classList.toggle('hidden', !on);
   input.enabled = on;
   checkRotate();
 }
@@ -428,8 +429,7 @@ function frame(now) {
   if (sess && !app.paused) {
     acc += dt;
     let n = 0;
-    const bits = input.bits();
-    while (acc >= STEP && n < 5) { acc -= STEP; n++; sess.tick(bits); }
+    while (acc >= STEP && n < 5) { acc -= STEP; n++; if (sess.tick(input.bits())) input.used(); }
     if (n === 5) acc = 0;
     handleEvents(sess);
     updateHud(sess.S);

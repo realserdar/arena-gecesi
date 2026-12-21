@@ -10,15 +10,20 @@ const KEYS = {
 export class Input {
   constructor(root) {
     this.keys = 0; this.touchDir = 0; this.touchBtn = 0;
+    this.tap = 0; // iki oyun adımı arasında basılıp bırakılan tuşlar kaybolmasın diye bekletilir
     this.stickId = null; this.btnPointers = new Map();
     this.enabled = false;
     addEventListener('keydown', e => {
       const b = KEYS[e.code]; if (!b) return;
-      if (this.enabled) e.preventDefault();
-      this.keys |= b;
+      if (this.enabled) { e.preventDefault(); document.body.classList.add('desk'); } // klavye kullanılıyor: tuş harflerini göster
+      if (this.enabled && !e.repeat) this.tap |= b;
+      this.keys |= b; this.lit();
     });
-    addEventListener('keyup', e => { const b = KEYS[e.code]; if (b) this.keys &= ~b; });
-    addEventListener('blur', () => { this.keys = 0; this.touchDir = 0; this.touchBtn = 0; });
+    addEventListener('keyup', e => { const b = KEYS[e.code]; if (b) { this.keys &= ~b; this.lit(); } });
+    addEventListener('blur', () => { this.keys = 0; this.touchDir = 0; this.touchBtn = 0; this.tap = 0; this.lit(); });
+    // dokunmatik ekranlı bilgisayar: parmakla dokununca joystick'e dön
+    addEventListener('pointerdown', e => { if (e.pointerType === 'touch') document.body.classList.remove('desk'); }, true);
+    this.btnEls = [...root.querySelectorAll('[data-bit]')].map(el => [el, IN[el.dataset.bit]]);
     this.build(root);
   }
 
@@ -72,6 +77,7 @@ export class Input {
       const bit = IN[el.dataset.bit];
       el.addEventListener('pointerdown', e => {
         e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch { }
+        if (this.enabled) this.tap |= bit;
         this.btnPointers.set(e.pointerId, bit); this.recalc(); el.classList.add('down');
         if (navigator.vibrate) try { navigator.vibrate(8); } catch { }
       });
@@ -81,6 +87,9 @@ export class Input {
     root.addEventListener('contextmenu', e => e.preventDefault());
   }
 
+  // basılı klavye tuşlarının ekrandaki karşılığını yak
+  lit() { for (const [el, b] of this.btnEls) el.classList.toggle('key', !!(this.keys & b)); }
   recalc() { let b = 0; for (const v of this.btnPointers.values()) b |= v; this.touchBtn = b; }
-  bits() { return this.enabled ? (this.keys | this.touchDir | this.touchBtn) : 0; }
+  bits() { if (!this.enabled) { this.tap = 0; return 0; } return this.keys | this.touchDir | this.touchBtn | this.tap; }
+  used() { this.tap = 0; } // oyun bu girdiyi gerçekten işledi
 }

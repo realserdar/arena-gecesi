@@ -221,3 +221,16 @@ input#codeIn { font: 400 34px/1 Bungee, monospace; letter-spacing: .3em; text-al
   #menu .stack { gap: 6px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } #banner.go, #pop.go { opacity: 1; } }
+
+/* yatay telefon: seçenekler ve bilgi solda, dövüşçü sağda görünür */
+@media (max-height: 520px) and (min-width: 560px) {
+  #charsel { align-items: stretch; }
+  .selwrap { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .roster { width: min(480px, 55vw); grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  .pc { aspect-ratio: 1 / .56; padding: 6px 8px; }
+  .pc b { font-size: 14px; }
+  .pc::before { font-size: 40px; }
+  .info { width: min(480px, 55vw); display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; row-gap: 4px; padding: 9px 12px; }
+  .info .nm { font-size: 19px; }
+  .info .sp { grid-column: 1 / -1; }
+}

@@ -103,7 +103,7 @@ export class AI {
     }
     if (dist > 1.8) {
       if (R() < .03) { this.q.push({ b: IN.F, n: 2 }, { b: 0, n: 2 }, { b: IN.F, n: 2 }, { b: 0, n: 6 }); return this.next(); }
-      if (dist > 2.6 && R() < .02 && me.cid === 'kartal') return this.move(me, 'flyKick');
+      if (dist < 2.7 && R() < L.agg * .35) return this.move(me, 'rush'); // hücum vuruşu mesafesi
       return this.hold(IN.F, 4 + (R() * 10 | 0));
     }
     if (R() < L.agg) return this.attack(me, op, dist);
@@ -118,24 +118,32 @@ export class AI {
   attack(me, op, dist) {
     const opts = [
       ['jab', 4], ['straight', 2], ['midkick', 3], ['lowkick', 3.5], ['highkick', 2], ['body', 2], ['knee', 1.5],
-      ['sweep', 1.2], ['spin', .8], ['power', .8], ['frontkick', 1.2], ['hook', 1], ['lowjab', 2],
+      ['sweep', 1.2], ['spin', .8], ['power', .8], ['frontkick', 1.2], ['sidekick', 1.2], ['elbow', 1.8], ['hook', 1], ['lowjab', 2], ['rush', .5],
       ['throw', op.st === 'idle' || op.st === 'walkb' ? 3 : .4], ['uppercut', 1.2],
     ];
-    if (me.cid === 'demir') opts.push(['shoulder', 1.5]);
-    if (me.cid === 'kartal') opts.push(['flyKick', 1]);
     const ms = MOVES[me.cid];
-    const ok = opts.filter(([id]) => ms[id] && ms[id].rg >= dist - .05);
+    const ok = opts.filter(([id]) => ms[id] && inputFor(me.cid, id) && ms[id].rg + (ms[id].step || 0) * .6 >= dist - .05);
     if (!ok.length) return this.hold(IN.F, 6);
     let sum = ok.reduce((a, b) => a + b[1], 0), r = R() * sum;
     for (const [id, w] of ok) {
       if ((r -= w) <= 0) {
         if (id === 'jab' && R() < .6) {
           this.q.push({ b: IN.LP, n: 2 }, { b: 0, n: 11 }, { b: IN.LP, n: 2 }, { b: 0, n: 11 });
-          if (R() < .6) this.q.push({ b: IN.RP, n: 2 }, { b: 0, n: 3 });
+          const nx = Object.keys(MOVES[me.cid].jab2.next); // seriyi karakterin bitiricilerinden biriyle kapat
+          if (R() < .7) this.q.push({ b: IN[nx[R() * nx.length | 0]], n: 2 }, { b: 0, n: 3 });
           return this.next();
         }
         if (id === 'straight' && R() < .5) {
-          this.q.push({ b: IN.RP, n: 2 }, { b: 0, n: 13 }, { b: IN.LK, n: 2 }, { b: 0, n: 3 });
+          this.q.push({ b: IN.RP, n: 2 }, { b: 0, n: 13 }, { b: R() < .5 ? IN.LK : IN.LP, n: 2 }, { b: 0, n: 3 });
+          return this.next();
+        }
+        if ((id === 'midkick' || id === 'lowkick') && R() < .4) {
+          const dir = id === 'lowkick' ? IN.D : 0;
+          this.q.push({ b: IN.LK | dir, n: 3 }, { b: 0, n: 13 }, { b: IN.RK, n: 2 }, { b: 0, n: 3 });
+          return this.next();
+        }
+        if (id === 'body' && R() < .5) {
+          this.q.push({ b: IN.F, n: 2 }, { b: IN.F | IN.RP, n: 2 }, { b: 0, n: 14 }, { b: IN.LP, n: 2 }, { b: 0, n: 3 });
           return this.next();
         }
         return this.move(me, id);

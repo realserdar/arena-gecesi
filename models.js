@@ -1,84 +1,86 @@
-// Blender'da üretilen karakter modellerini (models/*.glb) yükler ve her dövüşçü için bir kopya hazırlar.
+// Blender'da üretilen gerçekçi karakterleri (models/*.glb) ve dokularını (models/*.webp) yükler,
+// her dövüşçü için kendi renkleriyle bir kopya hazırlar.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
-const cache = {};
-
-export async function loadModels(ids, onProgress) {
-  const loader = new GLTFLoader();
-  let done = 0;
-  await Promise.all(ids.map(id => loader.loadAsync(`${id}.glb`).then(g => { cache[id] = g.scene; })
-    .catch(e => console.warn('Model yüklenemedi, basit model kullanılacak:', id, e))
-    .finally(() => onProgress && onProgress(++done / ids.length))));
-}
-
-export const hasModel = id => !!cache[id];
-
+const DIR = '';
+const cache = {}, tex = {};
 let envTex = null, lowQ = false;
 export function setModelEnv(t) { envTex = t; }
 export function setLowQuality(v) { lowQ = v; }
+export const hasModel = id => !!cache[id];
 
-const CLOTH = new Set(['shirt', 'pants', 'band', 'wrap', 'belt', 'stubble']);
-function makeMat(name, color, hasAO) {
-  const base = { name, color, vertexColors: hasAO, envMap: envTex, envMapIntensity: .55 };
-  const c = new THREE.Color(color);
-  // telefonlarda gölgelendirici (shader) yükünü azalt: fiziksel malzeme yerine standart malzeme
-  if (lowQ) return new THREE.MeshStandardMaterial({ ...base, roughness: ROUGH[name] ?? (CLOTH.has(name) ? .8 : .55), metalness: name === 'accent' ? .2 : .02 });
-  if (name === 'skin' || name === 'lips') {
-    // ten: yumuşak kenar ışığı (sheen) ile alt yüzey saçılmasına benzer sıcaklık
-    return new THREE.MeshPhysicalMaterial({ ...base, roughness: name === 'lips' ? .38 : .52, sheen: .22, sheenRoughness: .6,
-      sheenColor: new THREE.Color(.9, .4, .3), specularIntensity: .4, envMapIntensity: .3 });
-  }
-  if (name === 'sclera' || name === 'iris' || name === 'dark') {
-    return new THREE.MeshPhysicalMaterial({ ...base, roughness: .35, clearcoat: 1, clearcoatRoughness: .04 });
-  }
-  if (name === 'hair') {
-    return new THREE.MeshPhysicalMaterial({ ...base, roughness: .5, sheen: .7, sheenRoughness: .35,
-      sheenColor: c.clone().lerp(new THREE.Color(1, 1, 1), .35), specularIntensity: .6 });
-  }
-  if (CLOTH.has(name)) {
-    return new THREE.MeshPhysicalMaterial({ ...base, roughness: ROUGH[name] ?? .8, sheen: .8, sheenRoughness: .5,
-      sheenColor: c.clone().lerp(new THREE.Color(1, 1, 1), .25), specularIntensity: .25 });
-  }
-  return new THREE.MeshStandardMaterial({ ...base, roughness: ROUGH[name] ?? .6, metalness: name === 'accent' ? .2 : .02 });
+export async function loadModels(ids, onProgress) {
+  const loader = new GLTFLoader(), tl = new THREE.TextureLoader();
+  let done = 0, total = ids.length;
+  const tick = () => onProgress && onProgress(Math.min(1, ++done / total));
+  const loadTex = (name, srgb) => {
+    if (tex[name]) return;
+    tex[name] = { t: null }; total++;
+    return tl.loadAsync(DIR + name + '.webp').then(t => {
+      t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lowQ ? 2 : 8;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      tex[name].t = t;
+    }).catch(e => console.warn('Doku yüklenemedi:', name, e)).finally(tick);
+  };
+  await Promise.all(ids.map(async id => {
+    try {
+      const g = await loader.loadAsync(`${DIR}${id}.glb`);
+      const names = new Set();
+      g.scene.traverse(o => { if (o.isMesh) names.add(o.material.name = o.material.name.replace(/\.\d{3}$/, '')); });
+      await Promise.all([...names].map(n => n.split('#')[1]).filter(t => t && t !== 'None').flatMap(t => [loadTex(t, true), t === 'kargo' && !lowQ ? loadTex('kargo_n', false) : null]));
+      cache[id] = g.scene;
+    } catch (e) { console.warn('Model yüklenemedi, basit model kullanılacak:', id, e); }
+    tick();
+  }));
 }
 
-const ROUGH = { skin: .5, shirt: .7, pants: .78, glove: .35, hair: .6, belt: .55, shoe: .4, sole: .6, accent: .4, white: .35, dark: .2, iris: .25, mouth: .6, band: .6, stubble: .95, wrap: .85 };
-
-function colorFor(name, col) {
-  switch (name) {
-    case 'white': return 0xf4f4f4;
-    case 'dark': return 0x080808;
-    case 'mouth': return 0x6b2323;
-    case 'wrap': return 0xeeeae0;
+const ROUGH = { skin: .58, eye: .12, brow: .8, lash: .8, hair: .5, beard: .75, shirt: .85, pants: .88, shoe: .6, glove: .48, band: .7, belt: .7, accent: .35, wrap: .9 };
+function colorFor(kind, col) {
+  switch (kind) {
+    case 'skin': return col.tint ?? 0xffffff;
+    case 'eye': return 0xffffff;
+    case 'brow': case 'beard': return col.hair;
+    case 'lash': return 0x0c0806;
     case 'band': return col.glove;
-    case 'iris': return col.eye ?? 0x3a2618;
-    case 'sclera': return 0xf2ede6;
-    case 'lash': return 0x120c0a;
-    case 'lips': return new THREE.Color(col.skin).lerp(new THREE.Color(0xa8505a), .42).getHex();
-    case 'sole': return col.sole ?? 0xe8e8e8;
-    case 'stubble': return new THREE.Color(col.skin).lerp(new THREE.Color(col.hair), .25).multiplyScalar(.72).getHex();
-    default: return col[name] ?? 0xff00ff;
+    case 'wrap': return 0xeeeae0;
+    default: return col[kind] ?? 0xffffff;
   }
+}
+function makeMat(name, col, hasAO) {
+  const [kind, t] = name.split('#'), map = t && tex[t] ? tex[t].t : null;
+  const p = { name: kind, color: colorFor(kind, col), roughness: ROUGH[kind] ?? .7, metalness: kind === 'accent' ? .55 : 0, vertexColors: hasAO, map, envMap: envTex, envMapIntensity: kind === 'skin' ? .28 : .5 };
+  if (kind === 'hair' || kind === 'beard' || kind === 'brow' || kind === 'lash') {
+    p.side = THREE.DoubleSide;
+    if (map) { p.alphaTest = kind === 'hair' ? .42 : .3; if (kind !== 'hair') { p.transparent = true; p.depthWrite = false; p.alphaTest = .05; } }
+  } else if (kind !== 'skin' && kind !== 'eye') p.side = THREE.DoubleSide;
+  if (t === 'kargo' && tex.kargo_n && tex.kargo_n.t) p.normalMap = tex.kargo_n.t;
+  if (kind === 'skin' && map && !lowQ) { p.bumpMap = map; p.bumpScale = 1.6; }
+  if (lowQ) return new THREE.MeshStandardMaterial(p);
+  if (kind === 'skin') return new THREE.MeshPhysicalMaterial({ ...p, sheen: .25, sheenRoughness: .55, sheenColor: new THREE.Color(.9, .42, .3), specularIntensity: .5 });
+  if (kind === 'eye') return new THREE.MeshPhysicalMaterial({ ...p, clearcoat: 1, clearcoatRoughness: .05 });
+  if (kind === 'shirt' || kind === 'pants') return new THREE.MeshPhysicalMaterial({ ...p, sheen: .5, sheenRoughness: .6, sheenColor: new THREE.Color(p.color).lerp(new THREE.Color(1, 1, 1), .25), specularIntensity: .3 });
+  return new THREE.MeshStandardMaterial(p);
 }
 
 // Modelin bir kopyasını, bu dövüşçünün renkleriyle döndürür
 export function makeSkinned(id, col) {
   const src = cache[id];
   if (!src) return null;
-  const obj = cloneSkinned(src);
-  const mats = {};
-  const bones = {};
+  const obj = cloneSkinned(src), mats = {}, bones = {};
   obj.traverse(o => {
     if (o.isBone) bones[o.name] = o;
     if (o.isMesh) {
-      o.castShadow = true;
       o.frustumCulled = false;
-      const name = (o.material.name || '').split('.')[0];
-      if (!mats[name]) mats[name] = makeMat(name, colorFor(name, col), !!o.geometry.attributes.color);
+      const name = o.material.name || '', kind = name.split('#')[0];
+      o.castShadow = kind !== 'lash' && kind !== 'brow'; o.receiveShadow = !lowQ;
+      if (!mats[name]) mats[name] = makeMat(name, col, !!o.geometry.attributes.color);
       o.material = mats[name];
+      if (kind === 'brow' || kind === 'beard') o.renderOrder = 1;
+      if (kind === 'lash') o.renderOrder = 2;
     }
   });
-  return { obj, bones, mats: Object.values(mats), accentMat: mats.accent || null };
+  const list = Object.values(mats);
+  return { obj, bones, mats: list, accentMat: list.find(m => m.name === 'accent') || null };
 }

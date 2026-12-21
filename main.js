@@ -1,4 +1,4 @@
-import { CHARS, CHAR_IDS, MOVES, CMDS, BTNS, MOVE_NAMES } from './data.js';
+import { CHARS, CHAR_IDS, MOVES, CMDS, BTNS, moveName } from './data.js';
 import { newMatch } from './sim.js';
 import { Renderer, THEME_IDS } from './render.js';
 import { Input } from './input.js';
@@ -80,7 +80,7 @@ function renderCharsel() {
   }).join('');
   for (const b of ro.querySelectorAll('.pc')) b.addEventListener('click', () => pickChar(b.dataset.c));
   const c = CHARS[app.my];
-  const st = [['Güç', c.stats.guc], ['Hız', c.stats.hiz], ['Menzil', c.stats.menzil], ['Can', c.stats.can]];
+  const st = [['Güç', c.stats.guc], ['Hız', c.stats.hiz], ['Kombo', c.stats.kombo], ['Can', c.stats.can]];
   $('charInfo').innerHTML = `<div class="nm">${c.name}</div><div class="tt">${c.title}</div>
     ${st.map(([n, v]) => `<div class="stat"><span>${n}</span><i style="--v:${v * 20}%"></i></div>`).join('')}
     <div class="sp">${c.special}</div>`;
@@ -328,10 +328,10 @@ function renderMoves() {
   for (const r of rows) if (ms[r.id].next) walk(r.id, [r.k.trim()]);
   const heights = { h: 'yüksek', m: 'orta', l: 'alçak', t: 'tutuş' };
   $('moveList').innerHTML = `<div class="mlh">${CHAR_IDS.map(c => `<button data-ml="${c}" class="${c === mlChar ? 'on' : ''}">${CHARS[c].name}</button>`).join('')}</div>
-    <div class="ml">${rows.map(r => `<span>${MOVE_NAMES[r.id] || r.id} <small>(${heights[ms[r.id].h]})</small></span><span>${r.k}</span>`).join('')}
+    <div class="ml">${rows.map(r => `<span>${moveName(mlChar, r.id)} <small>(${heights[ms[r.id].h]})</small></span><span>${r.k}</span>`).join('')}
     <span>Zıplama</span><span>↑ basılı tut (→ / ← ile yönlü)</span>
-    <span>${MOVE_NAMES.jumpPunch} <small>(orta)</small></span><span>havada Y1 / Y2</span>
-    <span>${MOVE_NAMES.jumpKick} <small>(orta)</small></span><span>havada T1 / T2</span>
+    <span>${moveName(mlChar, 'jumpPunch')} <small>(orta)</small></span><span>havada Y1 / Y2</span>
+    <span>${moveName(mlChar, 'jumpKick')} <small>(orta)</small></span><span>havada T1 / T2</span>
     <span>Tutuş</span><span>TUT</span><span>Öfke saldırısı (az canla)</span><span>ÖFKE</span>
     ${chains.map(c => `<span>Kombo</span><span>${c.join(' → ')}</span>`).join('')}</div>`;
   for (const b of $('moveList').querySelectorAll('[data-ml]')) b.addEventListener('click', () => { mlChar = b.dataset.ml; const keep = app.my; app.my = mlChar; renderMoves(); app.my = keep; });

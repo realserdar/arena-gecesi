@@ -1,7 +1,7 @@
 // 3D sahne: arena, karakterler, kamera, efektler
 import * as THREE from 'three';
-import { CHARS } from './data.js';
-import { buildFighter, targetPose, applyPose, newPose, PoseSpring, springParams } from './rig.js';
+import { CHARS, MOVES } from './data.js';
+import { buildFighter, contactOf } from './rig.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { setModelEnv, setLowQuality } from './models.js';
 
@@ -24,6 +24,36 @@ function canvasTex(w, h, draw) {
   draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
+}
+
+// Vuran el ya da ayağın arkasında kalan kısa ışık izi
+class Trail {
+  constructor(scene) {
+    this.n = 14; this.pts = []; this.a = 0;
+    const g = this.g = new THREE.BufferGeometry(); this.pos = new Float32Array(this.n * 6); this.col = new Float32Array(this.n * 6);
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    const idx = []; for (let i = 0; i < this.n - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx);
+    this.mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.mesh.frustumCulled = false; this.mesh.visible = false; scene.add(this.mesh); this.v = new THREE.Vector3(); this.c = new THREE.Color();
+  }
+  update(m, f, dt, on) {
+    let w = 0;
+    if (on && f.st === 'move') {
+      const mv = MOVES[f.cid][f.mv];
+      if (f.sf > mv.s * .55 && f.sf <= mv.s + mv.a + 2) { w = mv.dmg >= 13 || mv.kick ? .085 : .05; m.tip(contactOf(mv.anim).limb, this.v); this.pts.unshift([this.v.x, this.v.y, this.v.z, w, 1]); this.c.set(f.rage || f.mv === 'rage' ? 0xff4a12 : mv.dmg >= 15 ? 0xffc24a : 0x8fd0ff); }
+    }
+    for (const p of this.pts) p[4] -= dt * 6.5;
+    while (this.pts.length && (this.pts.length > this.n || this.pts[this.pts.length - 1][4] <= 0)) this.pts.pop();
+    const L = this.pts.length; this.mesh.visible = L > 2; if (L < 3) return;
+    for (let i = 0; i < this.n; i++) {
+      const p = this.pts[Math.min(i, L - 1)], q = this.pts[Math.min(i + 1, L - 1)], r = this.pts[Math.max(0, Math.min(i, L - 1) - 1)], k = Math.max(0, p[4]) * (i < L ? 1 : 0), h = p[3] * (.35 + .65 * k);
+      let dx = q[0] - r[0], dy = q[1] - r[1], dz = q[2] - r[2]; const n = Math.hypot(dx, dy, dz) || 1; dy /= n; const up = Math.abs(dy) > .8 ? 0 : 1; // şeridin eni: harekete dik
+      const ox = up ? 0 : h, oy = up ? h : 0;
+      this.pos.set([p[0] - ox, p[1] - oy, p[2], p[0] + ox, p[1] + oy, p[2]], i * 6);
+      const b = k * k * .55; this.col.set([this.c.r * b * .3, this.c.g * b * .3, this.c.b * b * .3, this.c.r * b, this.c.g * b, this.c.b * b], i * 6);
+    }
+    this.g.attributes.position.needsUpdate = true; this.g.attributes.color.needsUpdate = true;
+  }
 }
 
 export class Renderer {
@@ -53,9 +83,7 @@ export class Renderer {
     this.camPos = new THREE.Vector3(0, 2, 7);
     this.shake = 0; this.time = 0; this.koOrbit = 0; this.zoom = 0;
     this.models = [null, null]; this.cids = ['', ''];
-    this.disp = [newPose(), newPose()];
-    this.springs = [new PoseSpring(), new PoseSpring()];
-    this.tgt = [{}, {}];
+    this.trails = [0, 1].map(() => new Trail(this.scene));
     this.flash = [0, 0];
     this.arena = null; this.theme = '';
     this.initFx();
@@ -287,17 +315,13 @@ export class Renderer {
         this.hitLight.position.set(e.x, e.y, e.z); this.hitLight.color.set(col); this.hitLight.intensity = e.heavy ? 25 : 12;
         this.shake = Math.max(this.shake, e.ch ? .22 : e.heavy ? .16 : .07);
         this.flash[e.d] = 1;
-        // darbe itkisi: yüksekte baş geri savrulur, ortada gövde katlanır, alçakta bacak kayar
-        const sp = this.springs[e.d], hv = e.heavy ? 1.5 : 1;
-        if (e.h === 'h') { sp.kick('head', 0, -6 * hv); sp.kick('head', 1, (Math.random() - .5) * 5); sp.kick('spine', 0, -2.5 * hv); sp.kick('chest', 1, (Math.random() - .5) * 3); }
-        else if (e.h === 'l') { sp.kick('thL', 0, 5 * hv); sp.kick('shL', 0, 6 * hv); sp.kick('spine', 0, 3); }
-        else { sp.kick('spine', 0, 7 * hv); sp.kick('head', 0, 5 * hv); sp.kick('uaL', 0, 3); sp.kick('uaR', 0, 3); }
-        // vuran taraf: temas anında hafif geri tepme
-        const sa = this.springs[e.i]; sa.kick('chest', 1, (Math.random() - .5) * 2); sa.kick('spine', 0, -1.5 * hv);
+        // darbe itkisi: yüksekte baş savrulur, ortada gövde katlanır, alçakta bacak kayar; yön vuran uzva göre
+        const am = P[e.i].mv && MOVES[P[e.i].cid][P[e.i].mv], side = am ? contactOf(am.anim).side : 0, hv = e.heavy ? 1.45 : 1;
+        this.models[e.d]?.kick(e.h, hv, side); this.models[e.i]?.kick('a', hv, -side);
         break;
       }
       case 'block':
-        { const sp = this.springs[e.d]; sp.kick('uaL', 0, 4); sp.kick('uaR', 0, 4); sp.kick('spine', 0, -2.5); sp.kick('head', 0, -2); }
+        this.models[e.d]?.kick('b', e.heavy ? 1.5 : 1);
         this.burst(e.x, e.y, e.z, 14, 0x6fc8ff, 3.5, .28, .3);
         this.ring(e.x, e.y, e.z, 0x6fc8ff, 1.2);
         this.shake = Math.max(this.shake, .04);
@@ -332,9 +356,7 @@ export class Renderer {
       const c = CHARS[cid];
       const m = buildFighter(alt ? { ...c, col: { ...c.col, ...c.alt } } : c);
       this.scene.add(m.root);
-      this.models[i] = m; this.cids[i] = key;
-      this.disp[i] = newPose();
-      this.springs[i] = new PoseSpring();
+      this.models[i] = m; this.cids[i] = key; this.trails[i].pts.length = 0;
     }
   }
 
@@ -346,16 +368,12 @@ export class Renderer {
       for (let i = 0; i < 2; i++) {
         const f = S.p[i], m = this.models[i];
         m.root.visible = true;
-        const t = targetPose(f, this.time, this.tgt[i]);
-        const [sf, sz, sr] = springParams(f);
-        this.disp[i] = this.springs[i].update(t.pose, dt, sf, sz, sr);
-        applyPose(m, this.disp[i], t);
-        m.root.position.set(f.x, f.y, f.z);
-        m.root.rotation.y = Math.atan2(f.fx, f.fz) + t.spinY;
+        m.update(f, S.p[1 - i], S, this.time, dt);
+        this.trails[i].update(m, f, dt, mode === 'fight');
         // vuruş parlaması ve öfke aurası
-        this.flash[i] = Math.max(0, this.flash[i] - dt * 6);
+        this.flash[i] = Math.max(0, this.flash[i] - dt * 9);
         const rg = f.rage ? .35 + Math.sin(this.time * 8) * .2 : 0;
-        for (const mt of m.mats) { mt.emissive.setRGB(this.flash[i] + rg, this.flash[i] * .9, this.flash[i] * .8); if (mt === m.accentMat) mt.emissive.copy(mt.color).multiplyScalar(.6); }
+        for (const mt of m.mats) { mt.emissive.setRGB(this.flash[i] * .3 + rg * .45, this.flash[i] * .24, this.flash[i] * .2); if (mt === m.accentMat) mt.emissive.copy(mt.color).multiplyScalar(.6); }
         const au = this.auras[i];
         au.intensity = f.rage ? 6 + Math.sin(this.time * 10) * 3 : 0;
         au.position.set(f.x, 1.2 + f.y, f.z);
@@ -383,7 +401,8 @@ export class Renderer {
     const ix = dz, iz = -dx; // ekrana doğru yön
     const mx = (L.x + R.x) / 2, mz = (L.z + R.z) / 2;
     const portrait = this.cam.aspect < 1.2;
-    let dist = Math.min(10, Math.max(3.4, 2.4 + sep * .85)) * (portrait ? 1.5 : 1);
+    const top = Math.max(L.y, R.y); // zıplayan ya da havaya kalkan kadrajda kalsın
+    let dist = Math.min(10, Math.max(3.25, 2.25 + sep * .82) + top * .55) * (portrait ? 1.5 : 1);
     let h = 1.35 + sep * .07;
     this.zoom = Math.max(0, this.zoom - dt * .8);
     const z = Math.min(1, this.zoom);
@@ -399,7 +418,7 @@ export class Renderer {
     } else this.koOrbit = 0;
     const k = 1 - Math.pow(.0015, dt);
     this.camPos.x += (px - this.camPos.x) * k; this.camPos.y += (h - this.camPos.y) * k; this.camPos.z += (pz - this.camPos.z) * k;
-    this.look.x += (mx - this.look.x) * k; this.look.y += (.95 - this.look.y) * k; this.look.z += (mz - this.look.z) * k;
+    this.look.x += (mx - this.look.x) * k; this.look.y += (.95 + top * .42 - this.look.y) * k; this.look.z += (mz - this.look.z) * k;
     this.shake = Math.max(0, this.shake - dt * 1.2);
     const s = this.shake * this.shake * 2.5;
     this.cam.position.set(this.camPos.x + (Math.random() - .5) * s, this.camPos.y + (Math.random() - .5) * s, this.camPos.z + (Math.random() - .5) * s);
@@ -409,8 +428,8 @@ export class Renderer {
   camPreview(S, dt) {
     const f = S.p[0], wide = this.cam.aspect > 1.2;
     const a = Math.sin(this.time * .4) * .35;
-    const off = wide ? -1.05 : 0;
-    const d = wide ? 4.5 : 5.2;
+    const phone = wide && innerHeight <= 520, d = phone ? 4.1 : wide ? 4.5 : 5.2;
+    const off = wide ? -2 * d * Math.tan(this.cam.fov * Math.PI / 360) * this.cam.aspect * (phone ? .255 : .185) : 0; // dövüşçü ekranın sağında, panellerin dışında
     this.cam.position.set(f.x + off + Math.sin(a) * d, 1.35, f.z + Math.cos(a) * d);
     this.look.set(f.x + off, wide ? 1.05 : 1.2, f.z);
     this.cam.lookAt(this.look);

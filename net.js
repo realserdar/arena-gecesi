@@ -1,7 +1,7 @@
 // Çevrimiçi bağlantı (PeerJS / WebRTC, telefondan telefona) ve rollback netcode.
 import { step, clone, hash } from './sim.js';
 
-const PREFIX = 'arenagecesi-v1-';
+const PREFIX = 'arenagecesi-v2-';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const makeCode = () => Array.from({ length: 4 }, () => ALPHA[Math.random() * ALPHA.length | 0]).join('');
 

@@ -2,7 +2,7 @@
 // p: kalça [x, y, z] (y=0 dik duruş) · pr: kalça [öne eğim, dönüş, yana yatış] · s: gövde [bükülme, burulma, yana] · h: baş
 // L/R: bilek hedefi, Le/Re: dirseğin baktığı yön, Lr/Rr: bilek dönüşü · fl/fr: ayak, fla/fra: ayağın yönü, flp/frp: topuk kaldırma,
 // flf/frf: havadayken ayak bükümü, kl/kr: dizin baktığı yön · ry: bütün bedenin dönüşü · tilt/troll: devrilme · gy: yerden yükseklik
-import { MOVES, ANIMS, CHARS } from './data.js';
+import { MOVES, ANIMS, CHARS } from './data.js?v=bf253339';
 
 const NAMES = ['px', 'py', 'pz', 'pp', 'pyaw', 'pr', 'sx', 'sy', 'sz', 'hx', 'hy', 'hz', 'Lx', 'Ly', 'Lz', 'Lex', 'Ley', 'Lez', 'Lr', 'Rx', 'Ry', 'Rz', 'Rex', 'Rey', 'Rez', 'Rr',
   'flx', 'fly', 'flz', 'fla', 'flp', 'flf', 'klx', 'kly', 'klz', 'frx', 'fry', 'frz', 'fra', 'frp', 'frf', 'krx', 'kry', 'krz', 'ry', 'tilt', 'troll', 'gy'];

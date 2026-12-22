@@ -8,6 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Arena Gecesi</title>
+<meta name="surum" content="bf253339">
 <!-- ana ekrana ekleyince görünen simge ve ad -->
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -19,7 +20,7 @@
 <!-- yazı tipleri sayfanın çizilmesini bekletmesin (yavaş/engelli bağlantıda beyaz ekran olmasın) -->
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@400;600;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>html,body{margin:0;height:100%;background:#0a0716;color:#f6f3ff;font-family:system-ui,sans-serif}#loading{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px}#loading.show{display:flex}#loading p{color:#b7afd6;max-width:520px}#loading small{opacity:.6;font-size:11px;word-break:break-all}</style>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=bf253339">
 <script>
 // Açılış denetimi: bir şey ters giderse beyaz/boş ekran yerine sebebi yazar
 (function () {
@@ -96,7 +97,7 @@
           <button id="shareBtn">Davet linkini paylaş</button>
           <button id="copyBtn">Kopyala</button>
         </div>
-        <p class="wait"><span class="dot"></span> Arkadaşın bekleniyor…</p>
+        <p class="wait"><span class="dot"></span> Arkadaşın bekleniyor… Linki gönderince bu ekrana geri dön.</p>
       </div>
     </div>
     <div class="card">
@@ -238,6 +239,6 @@
 <div id="toast"></div>
 
 <script src="peerjs.min.js"></script>
-<script type="module" src="main.js"></script>
+<script type="module" src="main.js?v=bf253339"></script>
 </body>
 </html>

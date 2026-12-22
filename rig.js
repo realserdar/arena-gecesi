@@ -1,8 +1,8 @@
 // Dövüşçü iskeleti: poz değerlerini (kalça, gövde, el ve ayak hedefleri) ters kinematikle kemiklere çevirir.
 // Koordinatlar dövüşçünün kendi uzayında: +z rakibe doğru, +y yukarı, +x dövüşçünün solu.
 import * as THREE from 'three';
-import { makeSkinned } from './models.js';
-import { N, CH, stanceOf, animOf, statePose, contactOf } from './anims.js';
+import { makeSkinned } from './models.js?v=bf253339';
+import { N, CH, stanceOf, animOf, statePose, contactOf } from './anims.js?v=bf253339';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const _e = new THREE.Euler(), _m = new THREE.Matrix4(), _x = V(), _y = V(), _z = V(), _a = V(), _b = V(), _c = V(), _h = V(), _q = Q(), _q2 = Q();

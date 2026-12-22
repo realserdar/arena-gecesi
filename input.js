@@ -1,6 +1,6 @@
 // Dokunmatik joystick + tuşlar ve klavye. Kendi oyuncun ekranda hep soldadır:
 // sağ = rakibe doğru (ileri), sol = geri, yukarı = yana adım (içe), aşağı = eğil (kısa dokunuş: yana adım dışa)
-import { IN } from './data.js';
+import { IN } from './data.js?v=bf253339';
 
 const KEYS = {
   ArrowRight: IN.F, KeyD: IN.F, ArrowLeft: IN.B, KeyA: IN.B, ArrowUp: IN.U, KeyW: IN.U, ArrowDown: IN.D, KeyS: IN.D,

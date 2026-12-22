@@ -1,5 +1,5 @@
 // Bilgisayar rakip. Simülasyonun dışında çalışır, sadece girdi üretir.
-import { IN, MOVES, inputFor } from './data.js';
+import { IN, MOVES, inputFor } from './data.js?v=bf253339';
 
 const LEVELS = {
   kolay: { react: 26, block: .25, low: .1, punish: .15, agg: .025, juggle: .3, step: .05, throwTech: .1 },

@@ -1,11 +1,11 @@
-import { CHARS, CHAR_IDS, MOVES, CMDS, BTNS, moveName } from './data.js';
-import { newMatch } from './sim.js';
-import { Renderer, THEME_IDS } from './render.js';
-import { Input } from './input.js';
-import { AI } from './ai.js';
-import { Net, LocalSession, NetSession } from './net.js';
-import { initAudio, sfx, toggleMusic, isMusicOn, announce } from './audio.js';
-import { loadModels } from './models.js';
+import { CHARS, CHAR_IDS, MOVES, CMDS, BTNS, moveName } from './data.js?v=bf253339';
+import { newMatch } from './sim.js?v=bf253339';
+import { Renderer, THEME_IDS } from './render.js?v=bf253339';
+import { Input } from './input.js?v=bf253339';
+import { AI } from './ai.js?v=bf253339';
+import { Net, LocalSession, NetSession } from './net.js?v=bf253339';
+import { initAudio, sfx, toggleMusic, isMusicOn, announce } from './audio.js?v=bf253339';
+import { loadModels } from './models.js?v=bf253339';
 
 const $ = id => document.getElementById(id);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -43,7 +43,7 @@ document.addEventListener('click', e => {
   if (!go) return;
   sfx('ui');
   if (go === 'train') { app.mode = 'train'; openCharsel(); return; }
-  if (go === 'online') { $('netMsg').textContent = ''; }
+  if (go === 'online') msg('');
   if (go === 'menu') leaveOnline();
   show(go);
 });
@@ -222,37 +222,65 @@ function showResult(S) {
 }
 
 // ---------- çevrimiçi ----------
+const SURUM = document.querySelector('meta[name="surum"]')?.content || 'dev';
+// Ana ekrandan açılıp günlerce açık kalan eski sürüm yeni sürümle eşleşemez: önce sürüme bak, gerekirse kendini yenile.
+async function freshVersion(code = '') {
+  if (SURUM === 'dev') return true;
+  try {
+    const stop = new AbortController(); setTimeout(() => stop.abort(), 2500);
+    const { v } = await (await fetch('surum.json?t=' + Date.now(), { cache: 'no-store', signal: stop.signal })).json();
+    if (!v || v === SURUM || sessionStorage.getItem('agSurum') === v) return true;
+    sessionStorage.setItem('agSurum', v);
+    location.replace(location.pathname + '?' + (code ? 'oda=' + code + '&' : '') + 'y=' + v);
+    return false;
+  } catch { return true; }
+}
+// Telefon arka plandaki sayfayı kapatırsa davet linki ölmesin: oda aynı kodla yeniden açılır.
+const ODA_OMUR = 15 * 60e3;
+const saveRoom = code => { try { sessionStorage.setItem('agOda', JSON.stringify({ c: code, t: Date.now() })); } catch { } };
+const dropRoom = () => { try { sessionStorage.removeItem('agOda'); } catch { } };
+const savedRoom = () => { try { const o = JSON.parse(sessionStorage.getItem('agOda')); return o && Date.now() - o.t < ODA_OMUR ? o : null; } catch { return null; } };
+
+const msg = t => { $('netMsg').textContent = t; };
+function joining(on) { app.joining = on; $('joinBtn').textContent = on ? 'Vazgeç' : 'Katıl'; $('codeIn').disabled = on; }
+
 const netCb = {
   open: code => {
+    saveRoom(code);
     $('hostBox').classList.remove('hidden');
     $('codeOut').textContent = code;
-    $('netMsg').textContent = '';
+    msg('');
     $('hostBtn').disabled = true;
   },
+  status: msg,
   connected: () => {
+    if (app.session) endMatchUi();
     sfx('select'); toast('Bağlandı!');
-    app.mode = 'online'; app.opp = ''; app.oppReady = false; app.meReady = false;
+    joining(false);
+    app.mode = 'online'; app.opp = ''; app.oppReady = false; app.meReady = false; app.oppAgain = app.meAgain = false;
     net.send({ t: 'pick', c: app.my, r: false });
     if (app.host) net.send({ t: 'arena', a: app.arena });
     openCharsel();
   },
-  error: msg => { $('netMsg').textContent = msg; $('hostBtn').disabled = false; $('joinBtn').disabled = false; },
+  error: t => { msg(t); $('hostBtn').disabled = false; joining(false); },
   closed: () => {
     if (app.mode !== 'online') return;
     endMatchUi();
     show('online');
-    $('netMsg').textContent = 'Bağlantı koptu.';
-    $('hostBox').classList.add('hidden'); $('hostBtn').disabled = false; $('joinBtn').disabled = false;
+    joining(false);
+    msg(app.host ? 'Bağlantı koptu. Odan hâlâ açık: arkadaşın aynı linkle geri gelebilir.' : 'Bağlantı koptu. Geri dönmek için Katıl\'a bas.');
+    $('hostBox').classList.toggle('hidden', !app.host); $('hostBtn').disabled = app.host;
     app.mode = null;
   },
 };
 
 net.onmsg = m => {
+  const okChar = c => CHAR_IDS.includes(c), okArena = a => THEME_IDS.includes(a);
   switch (m.t) {
-    case 'pick': app.opp = m.c; app.oppReady = !!m.r; if (app.screen === 'charsel') renderCharsel(); maybeStart(); break;
-    case 'arena': app.arena = m.a; if (app.screen === 'charsel') renderCharsel(); break;
-    case 'start': app.mid = m.m; app.arena = m.a; startMatch(m.c0, m.c1, m.a, 'online', 1, m.p || 0); break;
-    case 'i': if (app.session instanceof NetSession && m.m === app.session.mid) app.session.onInputs(m); break;
+    case 'pick': if (!okChar(m.c)) break; app.opp = m.c; app.oppReady = !!m.r; if (app.screen === 'charsel') renderCharsel(); maybeStart(); break;
+    case 'arena': if (!okArena(m.a)) break; app.arena = m.a; if (app.screen === 'charsel') renderCharsel(); break;
+    case 'start': if (app.host || !okChar(m.c0) || !okChar(m.c1) || !okArena(m.a)) break; app.mid = m.m; app.arena = m.a; startMatch(m.c0, m.c1, m.a, 'online', 1, +m.p || 0); break;
+    case 'i': if (app.session instanceof NetSession && m.m === app.session.mid && Array.isArray(m.d)) app.session.onInputs(m); break;
     case 'h': if (app.session instanceof NetSession && m.m === app.session.mid) app.session.onHash(m); break;
     case 'again': app.oppAgain = true; if (!app.meAgain) $('againMsg').textContent = 'Rakip rövanş istiyor!'; maybeRematch(); break;
     case 'charsel': app.oppReady = false; app.meReady = false; endMatchUi(); openCharsel(); toast('Rakip karakter değiştiriyor'); break;
@@ -275,24 +303,44 @@ function maybeRematch() {
   startMatch(S.p[0].cid, S.p[1].cid, app.arena, 'online', 0, p);
 }
 function leaveOnline() {
-  if (net.peer) net.destroy();
-  $('hostBox').classList.add('hidden'); $('hostBtn').disabled = false; $('joinBtn').disabled = false;
+  if (net.role) net.destroy();
+  dropRoom(); joining(false);
+  $('hostBox').classList.add('hidden'); $('hostBtn').disabled = false;
   if (app.mode === 'online') app.mode = null;
 }
 
 const inviteLink = () => location.origin + location.pathname + '?oda=' + net.code;
-$('hostBtn').addEventListener('click', () => {
-  if (typeof Peer === 'undefined') { $('netMsg').textContent = 'Bağlantı kütüphanesi yüklenemedi.'; return; }
-  app.host = true; $('hostBtn').disabled = true; $('netMsg').textContent = 'Oda açılıyor…';
-  net.host(netCb);
-});
-$('joinBtn').addEventListener('click', () => {
-  const code = $('codeIn').value.trim().toUpperCase();
-  if (code.length !== 4) { $('netMsg').textContent = '4 harfli kodu yaz.'; return; }
-  if (typeof Peer === 'undefined') { $('netMsg').textContent = 'Bağlantı kütüphanesi yüklenemedi.'; return; }
-  app.host = false; $('joinBtn').disabled = true; $('netMsg').textContent = 'Bağlanılıyor…';
+async function hostRoom(keep = '') {
+  joining(false);
+  app.host = true; $('hostBtn').disabled = true; msg('Oda açılıyor…');
+  if (!keep) { saveRoom(''); if (!await freshVersion()) return; if (!app.host || app.screen !== 'online') return; }
+  net.host(netCb, keep);
+}
+async function joinRoom(code) {
+  if (net.role) net.destroy();
+  dropRoom(); $('hostBox').classList.add('hidden'); $('hostBtn').disabled = false;
+  app.host = false; joining(true); msg('Bağlanılıyor…');
+  if (!await freshVersion(code)) return;
+  if (!app.joining || app.screen !== 'online') { joining(false); return; }
   net.join(code, netCb);
+}
+$('hostBtn').addEventListener('click', () => hostRoom());
+$('joinBtn').addEventListener('click', () => {
+  if (app.joining) { net.destroy(); joining(false); msg(''); return; }
+  const code = $('codeIn').value.trim().toUpperCase();
+  if (code.length !== 4) { msg('4 harfli kodu yaz.'); return; }
+  joinRoom(code);
 });
+// Linki atmak için WhatsApp'a geçince telefon bağlantıyı uyutur: dönünce hemen toparla.
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); if (net.role === 'host') saveRoom(net.code); return; }
+  if (Date.now() - hiddenAt > 1500) net.wake();
+  if (app.screen === 'menu') freshVersion();
+});
+addEventListener('pageshow', e => { if (e.persisted) net.wake(); });
+addEventListener('online', () => net.wake());
+addEventListener('pagehide', () => net.send({ t: '_bye' }));
 $('codeIn').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
 $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').click(); });
 $('copyBtn').addEventListener('click', async () => {
@@ -471,8 +519,11 @@ try {
 try { $('musicBtn').classList.toggle('off', !isMusicOn()); } catch (e) { }
 let room = null;
 try { room = new URLSearchParams(location.search).get('oda'); } catch (e) { }
-if (room) { show('online'); $('codeIn').value = room.toUpperCase().slice(0, 4); $('netMsg').textContent = 'Davet koduyla geldin. Katıl\'a bas.'; }
-else show('menu');
+room = (room || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+const kept = savedRoom();
+if (room.length === 4) { show('online'); $('codeIn').value = room; joinRoom(room); } // davet linki: kendiliğinden katıl
+else if (kept) { show('online'); hostRoom(kept.c); }
+else { show('menu'); freshVersion(); }
 window.__booted = true;
 requestAnimationFrame(frame);
-window.__app = app; window.__R = R; window.__in = input;
+window.__app = app; window.__R = R; window.__in = input; window.__net = net;

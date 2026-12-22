@@ -1,9 +1,9 @@
 // 3D sahne: arena, karakterler, kamera, efektler
 import * as THREE from 'three';
-import { CHARS, MOVES } from './data.js';
-import { buildFighter, contactOf } from './rig.js';
+import { CHARS, MOVES } from './data.js?v=bf253339';
+import { buildFighter, contactOf } from './rig.js?v=bf253339';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { setModelEnv, setLowQuality } from './models.js';
+import { setModelEnv, setLowQuality } from './models.js?v=bf253339';
 
 const THEMES = {
   gece: {

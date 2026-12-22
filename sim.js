@@ -1,6 +1,6 @@
 // Deterministik dövüş simülasyonu. İki telefonda aynı girdilerle birebir aynı sonucu üretmeli:
 // burada Math.random, Math.sin vb. kullanılmaz; sadece + - * / ve sqrt.
-import { IN, BTNS, CHARS, MOVES, CMDS } from './data.js';
+import { IN, BTNS, CHARS, MOVES, CMDS } from './data.js?v=bf253339';
 
 export const FPS = 60;
 export const ROUND_T = 60 * 60;
